@@ -676,10 +676,12 @@ class Image:
         self._readonly = readonly
 
     def _new(self, im: core.ImagingCore) -> Image:
-        new = Image()
-        new.im = im
+        new = Image.__new__(Image)
+        new._im = im
         new._mode = im.mode
         new._size = im.size
+        new._readonly = 0
+        new._exif = None
         if im.mode in ("P", "PA"):
             if self.palette:
                 new.palette = self.palette.copy()
@@ -687,7 +689,10 @@ class Image:
                 from . import ImagePalette
 
                 new.palette = ImagePalette.ImagePalette()
-        new.info = self.info.copy()
+        else:
+            new.palette = None
+        info = self.info
+        new.info = info.copy() if info else {}
         return new
 
     # Context manager support
