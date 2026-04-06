@@ -23,6 +23,22 @@ from functools import lru_cache
 
 from . import Image
 
+_HEX_CHARS = frozenset("0123456789abcdef")
+
+
+def _parse_css_func(color: str) -> tuple[str, list[str]] | None:
+    """Parse a CSS-style function call like 'rgb(1,2,3)' into (name, [args]).
+
+    Returns None if the string doesn't match the pattern.
+    """
+    paren = color.find("(")
+    if paren < 1 or not color.endswith(")"):
+        return None
+    name = color[:paren]
+    inner = color[paren + 1 : -1]
+    parts = inner.split(",")
+    return name, [p.strip() for p in parts]
+
 
 @lru_cache
 def getrgb(color: str) -> tuple[int, int, int] | tuple[int, int, int, int]:
@@ -50,77 +66,113 @@ def getrgb(color: str) -> tuple[int, int, int] | tuple[int, int, int, int]:
         return rgb_tuple
 
     # check for known string formats
-    if re.match("#[a-f0-9]{3}$", color):
-        return int(color[1] * 2, 16), int(color[2] * 2, 16), int(color[3] * 2, 16)
+    if color[0] == "#":
+        hex_part = color[1:]
+        n = len(hex_part)
+        if n in (3, 4, 6, 8) and all(c in _HEX_CHARS for c in hex_part):
+            if n == 3:
+                return (
+                    int(hex_part[0] * 2, 16),
+                    int(hex_part[1] * 2, 16),
+                    int(hex_part[2] * 2, 16),
+                )
+            if n == 4:
+                return (
+                    int(hex_part[0] * 2, 16),
+                    int(hex_part[1] * 2, 16),
+                    int(hex_part[2] * 2, 16),
+                    int(hex_part[3] * 2, 16),
+                )
+            if n == 6:
+                return (
+                    int(hex_part[0:2], 16),
+                    int(hex_part[2:4], 16),
+                    int(hex_part[4:6], 16),
+                )
+            # n == 8
+            return (
+                int(hex_part[0:2], 16),
+                int(hex_part[2:4], 16),
+                int(hex_part[4:6], 16),
+                int(hex_part[6:8], 16),
+            )
 
-    if re.match("#[a-f0-9]{4}$", color):
-        return (
-            int(color[1] * 2, 16),
-            int(color[2] * 2, 16),
-            int(color[3] * 2, 16),
-            int(color[4] * 2, 16),
-        )
+    parsed = _parse_css_func(color)
+    if parsed is not None:
+        name, args = parsed
 
-    if re.match("#[a-f0-9]{6}$", color):
-        return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
+        if name == "rgb" and len(args) == 3:
+            a0, a1, a2 = args
+            if (
+                a0.endswith("%")
+                and a1.endswith("%")
+                and a2.endswith("%")
+                and a0[:-1].isdigit()
+                and a1[:-1].isdigit()
+                and a2[:-1].isdigit()
+            ):
+                # rgb percentage form — all three must be digit%
+                return (
+                    int((int(a0[:-1]) * 255) / 100.0 + 0.5),
+                    int((int(a1[:-1]) * 255) / 100.0 + 0.5),
+                    int((int(a2[:-1]) * 255) / 100.0 + 0.5),
+                )
+            elif a0.isdigit() and a1.isdigit() and a2.isdigit():
+                return int(a0), int(a1), int(a2)
 
-    if re.match("#[a-f0-9]{8}$", color):
-        return (
-            int(color[1:3], 16),
-            int(color[3:5], 16),
-            int(color[5:7], 16),
-            int(color[7:9], 16),
-        )
+        elif name == "hsl" and len(args) == 3:
+            a0, a1, a2 = args
+            # First arg: plain number (no %), second and third: must end with %
+            if (
+                not a0.endswith("%")
+                and a1.endswith("%")
+                and a2.endswith("%")
+            ):
+                try:
+                    from colorsys import hls_to_rgb
 
-    m = re.match(r"rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$", color)
-    if m:
-        return int(m.group(1)), int(m.group(2)), int(m.group(3))
+                    rgb_floats = hls_to_rgb(
+                        float(a0) / 360.0,
+                        float(a2[:-1]) / 100.0,
+                        float(a1[:-1]) / 100.0,
+                    )
+                    return (
+                        int(rgb_floats[0] * 255 + 0.5),
+                        int(rgb_floats[1] * 255 + 0.5),
+                        int(rgb_floats[2] * 255 + 0.5),
+                    )
+                except ValueError:
+                    pass
 
-    m = re.match(r"rgb\(\s*(\d+)%\s*,\s*(\d+)%\s*,\s*(\d+)%\s*\)$", color)
-    if m:
-        return (
-            int((int(m.group(1)) * 255) / 100.0 + 0.5),
-            int((int(m.group(2)) * 255) / 100.0 + 0.5),
-            int((int(m.group(3)) * 255) / 100.0 + 0.5),
-        )
+        elif name in ("hsb", "hsv") and len(args) == 3:
+            a0, a1, a2 = args
+            # First arg: plain number (no %), second and third: must end with %
+            if (
+                not a0.endswith("%")
+                and a1.endswith("%")
+                and a2.endswith("%")
+            ):
+                try:
+                    from colorsys import hsv_to_rgb
 
-    m = re.match(
-        r"hsl\(\s*(\d+\.?\d*)\s*,\s*(\d+\.?\d*)%\s*,\s*(\d+\.?\d*)%\s*\)$", color
-    )
-    if m:
-        from colorsys import hls_to_rgb
+                    rgb_floats = hsv_to_rgb(
+                        float(a0) / 360.0,
+                        float(a1[:-1]) / 100.0,
+                        float(a2[:-1]) / 100.0,
+                    )
+                    return (
+                        int(rgb_floats[0] * 255 + 0.5),
+                        int(rgb_floats[1] * 255 + 0.5),
+                        int(rgb_floats[2] * 255 + 0.5),
+                    )
+                except ValueError:
+                    pass
 
-        rgb_floats = hls_to_rgb(
-            float(m.group(1)) / 360.0,
-            float(m.group(3)) / 100.0,
-            float(m.group(2)) / 100.0,
-        )
-        return (
-            int(rgb_floats[0] * 255 + 0.5),
-            int(rgb_floats[1] * 255 + 0.5),
-            int(rgb_floats[2] * 255 + 0.5),
-        )
+        elif name == "rgba" and len(args) == 4:
+            a0, a1, a2, a3 = args
+            if a0.isdigit() and a1.isdigit() and a2.isdigit() and a3.isdigit():
+                return int(a0), int(a1), int(a2), int(a3)
 
-    m = re.match(
-        r"hs[bv]\(\s*(\d+\.?\d*)\s*,\s*(\d+\.?\d*)%\s*,\s*(\d+\.?\d*)%\s*\)$", color
-    )
-    if m:
-        from colorsys import hsv_to_rgb
-
-        rgb_floats = hsv_to_rgb(
-            float(m.group(1)) / 360.0,
-            float(m.group(2)) / 100.0,
-            float(m.group(3)) / 100.0,
-        )
-        return (
-            int(rgb_floats[0] * 255 + 0.5),
-            int(rgb_floats[1] * 255 + 0.5),
-            int(rgb_floats[2] * 255 + 0.5),
-        )
-
-    m = re.match(r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$", color)
-    if m:
-        return int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
     msg = f"unknown color specifier: {repr(color)}"
     raise ValueError(msg)
 
