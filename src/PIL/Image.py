@@ -2046,7 +2046,11 @@ class Image:
             raise ValueError(msg)
 
         if mode != "F":
-            flatLut = [round(i) for i in lut]
+            # Skip rounding if all values are already integers
+            if lut and not isinstance(lut[0], int):
+                flatLut = [round(i) for i in lut]
+            else:
+                flatLut = lut
         else:
             flatLut = lut
         return self._new(self.im.point(flatLut, mode))
