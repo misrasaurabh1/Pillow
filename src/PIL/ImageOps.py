@@ -115,9 +115,7 @@ def autocontrast(
             if not isinstance(cutoff, tuple):
                 cutoff = (cutoff, cutoff)
             # get number of pixels
-            n = 0
-            for ix in range(256):
-                n = n + h[ix]
+            n = sum(h)
             # remove cutoff% pixels from the low end
             cut = int(n * cutoff[0] // 100)
             for lo in range(256):
@@ -154,12 +152,8 @@ def autocontrast(
             scale = 255.0 / (hi - lo)
             offset = -lo * scale
             for ix in range(256):
-                ix = int(ix * scale + offset)
-                if ix < 0:
-                    ix = 0
-                elif ix > 255:
-                    ix = 255
-                lut.append(ix)
+                v = int(ix * scale + offset)
+                lut.append(max(0, min(255, v)))
     return _lut(image, lut)
 
 
