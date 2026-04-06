@@ -508,13 +508,15 @@ class Color3DLUT(MultibandFilter):
             raise ValueError(msg)
 
         table: list[float] = [0] * (size_1d * size_2d * size_3d * channels)
+        # Pre-compute normalized coordinate arrays to avoid repeated division
+        r_values = [r / (size_1d - 1) for r in range(size_1d)]
+        g_values = [g / (size_2d - 1) for g in range(size_2d)]
+        b_values = [b / (size_3d - 1) for b in range(size_3d)]
         idx_out = 0
-        for b in range(size_3d):
-            for g in range(size_2d):
-                for r in range(size_1d):
-                    table[idx_out : idx_out + channels] = callback(
-                        r / (size_1d - 1), g / (size_2d - 1), b / (size_3d - 1)
-                    )
+        for bv in b_values:
+            for gv in g_values:
+                for rv in r_values:
+                    table[idx_out : idx_out + channels] = callback(rv, gv, bv)
                     idx_out += channels
 
         return cls(
@@ -560,22 +562,28 @@ class Color3DLUT(MultibandFilter):
         table: list[float] = [0] * (size_1d * size_2d * size_3d * ch_out)
         idx_in = 0
         idx_out = 0
-        for b in range(size_3d):
-            for g in range(size_2d):
-                for r in range(size_1d):
-                    values = self.table[idx_in : idx_in + ch_in]
-                    if with_normals:
-                        values = callback(
-                            r / (size_1d - 1),
-                            g / (size_2d - 1),
-                            b / (size_3d - 1),
-                            *values,
-                        )
-                    else:
+        if with_normals:
+            # Pre-compute normalized coordinate arrays
+            r_values = [r / (size_1d - 1) for r in range(size_1d)]
+            g_values = [g / (size_2d - 1) for g in range(size_2d)]
+            b_values = [b / (size_3d - 1) for b in range(size_3d)]
+            for bv in b_values:
+                for gv in g_values:
+                    for rv in r_values:
+                        values = self.table[idx_in : idx_in + ch_in]
+                        values = callback(rv, gv, bv, *values)
+                        table[idx_out : idx_out + ch_out] = values
+                        idx_in += ch_in
+                        idx_out += ch_out
+        else:
+            for b in range(size_3d):
+                for g in range(size_2d):
+                    for r in range(size_1d):
+                        values = self.table[idx_in : idx_in + ch_in]
                         values = callback(*values)
-                    table[idx_out : idx_out + ch_out] = values
-                    idx_in += ch_in
-                    idx_out += ch_out
+                        table[idx_out : idx_out + ch_out] = values
+                        idx_in += ch_in
+                        idx_out += ch_out
 
         return type(self)(
             self.size,
