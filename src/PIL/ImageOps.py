@@ -18,8 +18,6 @@
 #
 from __future__ import annotations
 
-import functools
-import operator
 import re
 from collections.abc import Sequence
 from typing import Literal, Protocol, cast, overload
@@ -28,6 +26,9 @@ from . import ExifTags, Image, ImagePalette
 
 #
 # helpers
+
+# Pre-computed identity LUT (0-255), reused to avoid repeated list(range(256))
+_IDENTITY_LUT = list(range(256))
 
 
 def _border(border: int | tuple[int, ...]) -> tuple[int, int, int, int]:
@@ -56,7 +57,7 @@ def _lut(image: Image.Image, lut: list[int]) -> Image.Image:
         raise NotImplementedError(msg)
     elif image.mode in ("L", "RGB"):
         if image.mode == "RGB" and len(lut) == 256:
-            lut = lut + lut + lut
+            lut = lut * 3
         return image.point(lut)
     else:
         msg = f"not supported for mode {image.mode}"
@@ -115,9 +116,7 @@ def autocontrast(
             if not isinstance(cutoff, tuple):
                 cutoff = (cutoff, cutoff)
             # get number of pixels
-            n = 0
-            for ix in range(256):
-                n = n + h[ix]
+            n = sum(h)
             # remove cutoff% pixels from the low end
             cut = int(n * cutoff[0] // 100)
             for lo in range(256):
@@ -149,7 +148,7 @@ def autocontrast(
                 break
         if hi <= lo:
             # don't bother
-            lut.extend(list(range(256)))
+            lut.extend(_IDENTITY_LUT)
         else:
             scale = 255.0 / (hi - lo)
             offset = -lo * scale
@@ -468,11 +467,11 @@ def equalize(image: Image.Image, mask: Image.Image | None = None) -> Image.Image
     for b in range(0, len(h), 256):
         histo = [_f for _f in h[b : b + 256] if _f]
         if len(histo) <= 1:
-            lut.extend(list(range(256)))
+            lut.extend(_IDENTITY_LUT)
         else:
-            step = (functools.reduce(operator.add, histo) - histo[-1]) // 255
+            step = (sum(histo) - histo[-1]) // 255
             if not step:
-                lut.extend(list(range(256)))
+                lut.extend(_IDENTITY_LUT)
             else:
                 n = step // 2
                 for i in range(256):
@@ -652,7 +651,7 @@ def posterize(image: Image.Image, bits: int) -> Image.Image:
     :param bits: The number of bits to keep for each channel (1-8).
     :return: An image.
     """
-    mask = ~(2 ** (8 - bits) - 1)
+    mask = ~((1 << (8 - bits)) - 1)
     lut = [i & mask for i in range(256)]
     return _lut(image, lut)
 
@@ -665,12 +664,7 @@ def solarize(image: Image.Image, threshold: int = 128) -> Image.Image:
     :param threshold: All pixels above this grayscale level are inverted.
     :return: An image.
     """
-    lut = []
-    for i in range(256):
-        if i < threshold:
-            lut.append(i)
-        else:
-            lut.append(255 - i)
+    lut = [i if i < threshold else 255 - i for i in range(256)]
     return _lut(image, lut)
 
 
