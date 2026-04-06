@@ -153,8 +153,12 @@ def autocontrast(
             scale = 255.0 / (hi - lo)
             offset = -lo * scale
             for ix in range(256):
-                v = int(ix * scale + offset)
-                lut.append(max(0, min(255, v)))
+                ix = int(ix * scale + offset)
+                if ix < 0:
+                    ix = 0
+                elif ix > 255:
+                    ix = 255
+                lut.append(ix)
     return _lut(image, lut)
 
 
