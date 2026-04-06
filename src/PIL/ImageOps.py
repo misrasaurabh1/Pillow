@@ -56,7 +56,7 @@ def _lut(image: Image.Image, lut: list[int]) -> Image.Image:
         raise NotImplementedError(msg)
     elif image.mode in ("L", "RGB"):
         if image.mode == "RGB" and len(lut) == 256:
-            lut = lut + lut + lut
+            lut = lut * 3
         return image.point(lut)
     else:
         msg = f"not supported for mode {image.mode}"
