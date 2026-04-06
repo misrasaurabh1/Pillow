@@ -29,6 +29,9 @@ from . import ExifTags, Image, ImagePalette
 #
 # helpers
 
+# Pre-computed identity LUT (0-255), reused to avoid repeated list(range(256))
+_IDENTITY_LUT = list(range(256))
+
 
 def _border(border: int | tuple[int, ...]) -> tuple[int, int, int, int]:
     if isinstance(border, tuple):
@@ -147,7 +150,7 @@ def autocontrast(
                 break
         if hi <= lo:
             # don't bother
-            lut.extend(list(range(256)))
+            lut.extend(_IDENTITY_LUT)
         else:
             scale = 255.0 / (hi - lo)
             offset = -lo * scale
@@ -462,11 +465,11 @@ def equalize(image: Image.Image, mask: Image.Image | None = None) -> Image.Image
     for b in range(0, len(h), 256):
         histo = [_f for _f in h[b : b + 256] if _f]
         if len(histo) <= 1:
-            lut.extend(list(range(256)))
+            lut.extend(_IDENTITY_LUT)
         else:
             step = (functools.reduce(operator.add, histo) - histo[-1]) // 255
             if not step:
-                lut.extend(list(range(256)))
+                lut.extend(_IDENTITY_LUT)
             else:
                 n = step // 2
                 for i in range(256):
