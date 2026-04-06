@@ -2033,9 +2033,12 @@ class Image:
                 scale, offset = _getscaleoffset(lut)  # type: ignore[arg-type]
                 return self._new(self.im.point_transform(scale, offset))
             # for other modes, convert the function to a table
-            flatLut = [lut(i) for i in range(256)] * self.im.bands  # type: ignore[arg-type]
-        else:
-            flatLut = lut
+            # Build base LUT once and round in the same pass, then replicate
+            if mode != "F":
+                flatLut = [round(lut(i)) for i in range(256)] * self.im.bands  # type: ignore[arg-type]
+            else:
+                flatLut = [lut(i) for i in range(256)] * self.im.bands  # type: ignore[arg-type]
+            return self._new(self.im.point(flatLut, mode))
 
         if self.mode == "F":
             # FIXME: _imaging returns a confusing error message for this case
@@ -2043,7 +2046,13 @@ class Image:
             raise ValueError(msg)
 
         if mode != "F":
-            flatLut = [round(i) for i in flatLut]
+            # Skip rounding if all values are already integers
+            if lut and not isinstance(lut[0], int):
+                flatLut = [round(i) for i in lut]
+            else:
+                flatLut = lut
+        else:
+            flatLut = lut
         return self._new(self.im.point(flatLut, mode))
 
     def putalpha(self, alpha: Image | int) -> None:
