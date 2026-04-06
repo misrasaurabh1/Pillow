@@ -444,9 +444,9 @@ def _save(
     image = stride * im.size[1]
 
     if im.mode == "1":
-        palette = b"".join(o8(i) * 3 + b"\x00" for i in (0, 255))
+        palette = b"\x00\x00\x00\x00\xff\xff\xff\x00"
     elif im.mode == "L":
-        palette = b"".join(o8(i) * 3 + b"\x00" for i in range(256))
+        palette = bytes(b for i in range(256) for b in (i, i, i, 0))
     elif im.mode == "P":
         palette = im.im.getpalette("RGB", "BGRX")
         colors = len(palette) // 4
